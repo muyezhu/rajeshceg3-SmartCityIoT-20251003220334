@@ -86,6 +86,27 @@ def list_bins(status_filter: Optional[str] = None) -> List[TrashBin]:
         return [bin_obj for bin_obj in _bins.values() if bin_obj.status == status_filter]
     return list(_bins.values())
 
+def empty_bin(bin_id: str) -> Optional[TrashBin]:
+    """
+    Empties a specific trash bin, resetting its fill level and status.
+
+    Args:
+        bin_id: The ID of the bin to empty.
+
+    Returns:
+        The updated TrashBin instance if found, otherwise None.
+    """
+    bin_instance = get_bin(bin_id)
+    if not bin_instance:
+        return None
+
+    # Reset fill level and update status
+    bin_instance.current_fill_level_gallons = 0.0
+    bin_instance.status = 'EMPTY'
+    bin_instance.last_updated = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    return bin_instance
+
 if __name__ == "__main__":
     print("--- Initializing Bin Manager ---")
 

@@ -3,7 +3,7 @@ import uuid
 from typing import Optional, List, Dict
 
 from .models import CollectionRoute
-from .bin_manager import list_bins as manager_list_bins # Aliased to avoid conflict if we had a local list_bins
+from .bin_manager import list_bins as manager_list_bins, empty_bin as manager_empty_bin # Aliased to avoid conflict
 from .bin_manager import add_bin as manager_add_bin # For example usage
 from .bin_manager import update_bin_from_sensor_data as manager_update_bin # For example usage
 from .bin_manager import _bins as manager_bins_store # To clear for repeatable examples
@@ -91,9 +91,12 @@ def update_route_status(route_id: str, new_status: str) -> Optional[CollectionRo
 
     if new_status in ['COMPLETED', 'CANCELLED'] and route_instance.completed_at is None:
         route_instance.completed_at = current_time_iso
-        # Potentially, if status becomes 'COMPLETED', we might want to update the bins it collected.
-        # This logic is not specified here but could be an extension.
-        # For example, iterate route_instance.bin_ids_to_collect and set their status to 'EMPTY'.
+        
+        # If the route is completed, empty the collected bins.
+        if new_status == 'COMPLETED':
+            for bin_id in route_instance.bin_ids_to_collect:
+                # This calls the function imported from bin_manager
+                manager_empty_bin(bin_id)
 
     return route_instance
 
