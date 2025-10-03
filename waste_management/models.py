@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import datetime
 from dataclasses import dataclass, field
 from typing import Optional # Used for Optional attributes like started_at, completed_at
@@ -27,6 +29,8 @@ class CollectionRoute:
     route_id: str
     assigned_truck_id: str
     bin_ids_to_collect: list[str]
+    optimized_bin_order: list[str] | None = None
+    estimated_travel_km: float | None = None
     status: str = 'PENDING'  # e.g., 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'
     generated_at: str = field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
     started_at: Optional[str] = None

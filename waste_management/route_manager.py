@@ -1,8 +1,11 @@
-import datetime
-import uuid
-from typing import Optional, List, Dict
+from __future__ import annotations
 
-from .models import CollectionRoute
+import datetime
+import math
+import uuid
+from typing import Optional, List, Dict, Iterable
+
+from .models import CollectionRoute, TrashBin
 from .bin_manager import list_bins as manager_list_bins # Aliased to avoid conflict if we had a local list_bins
 from .bin_manager import add_bin as manager_add_bin # For example usage
 from .bin_manager import update_bin_from_sensor_data as manager_update_bin # For example usage
@@ -11,7 +14,86 @@ from .bin_manager import _bins as manager_bins_store # To clear for repeatable e
 # Module-level dictionary to store routes in memory
 _routes: Dict[str, CollectionRoute] = {}
 
-def generate_route(assigned_truck_id: str) -> Optional[CollectionRoute]:
+def _haversine_distance_km(point_a: tuple[float, float], point_b: tuple[float, float]) -> float:
+    """Calculate the distance in kilometers between two lat/lon points using the Haversine formula."""
+
+    lat1, lon1 = point_a
+    lat2, lon2 = point_b
+    radius_earth_km = 6371.0
+
+    lat1_rad, lon1_rad = math.radians(lat1), math.radians(lon1)
+    lat2_rad, lon2_rad = math.radians(lat2), math.radians(lon2)
+
+    delta_lat = lat2_rad - lat1_rad
+    delta_lon = lon2_rad - lon1_rad
+
+    a = math.sin(delta_lat / 2) ** 2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(delta_lon / 2) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return radius_earth_km * c
+
+
+def _optimize_bin_sequence(
+    bins: Iterable[TrashBin],
+    start_location: Optional[Dict[str, float]] = None
+) -> tuple[list[str], float]:
+    """Generate a greedy nearest-neighbour sequence for visiting the provided bins."""
+
+    remaining_bins = list(bins)
+    if not remaining_bins:
+        return [], 0.0
+
+    if start_location and {'lat', 'lon'} <= start_location.keys():
+        current_position = (start_location['lat'], start_location['lon'])
+    else:
+        first_bin = remaining_bins.pop(0)
+        ordered_ids = [first_bin.bin_id]
+        current_position = (first_bin.location['lat'], first_bin.location['lon'])
+        total_distance = 0.0
+        while remaining_bins:
+            next_bin = min(
+                remaining_bins,
+                key=lambda bin_obj: _haversine_distance_km(
+                    current_position,
+                    (bin_obj.location['lat'], bin_obj.location['lon'])
+                )
+            )
+            distance = _haversine_distance_km(
+                current_position,
+                (next_bin.location['lat'], next_bin.location['lon'])
+            )
+            total_distance += distance
+            ordered_ids.append(next_bin.bin_id)
+            current_position = (next_bin.location['lat'], next_bin.location['lon'])
+            remaining_bins.remove(next_bin)
+        return ordered_ids, round(total_distance, 3)
+
+    ordered_ids: list[str] = []
+    total_distance = 0.0
+
+    while remaining_bins:
+        next_bin = min(
+            remaining_bins,
+            key=lambda bin_obj: _haversine_distance_km(
+                current_position,
+                (bin_obj.location['lat'], bin_obj.location['lon'])
+            )
+        )
+        distance = _haversine_distance_km(
+            current_position,
+            (next_bin.location['lat'], next_bin.location['lon'])
+        )
+        total_distance += distance
+        ordered_ids.append(next_bin.bin_id)
+        current_position = (next_bin.location['lat'], next_bin.location['lon'])
+        remaining_bins.remove(next_bin)
+
+    return ordered_ids, round(total_distance, 3)
+
+def generate_route(
+    assigned_truck_id: str,
+    *,
+    start_location: Optional[Dict[str, float]] = None
+) -> Optional[CollectionRoute]:
     """
     Generates a new collection route for a given truck, based on currently 'FULL' bins.
 
@@ -25,6 +107,7 @@ def generate_route(assigned_truck_id: str) -> Optional[CollectionRoute]:
     if not full_bins:
         return None
 
+    optimized_order, estimated_distance = _optimize_bin_sequence(full_bins, start_location=start_location)
     bin_ids_to_collect = [bin_obj.bin_id for bin_obj in full_bins]
     route_id = str(uuid.uuid4())
 
@@ -32,6 +115,8 @@ def generate_route(assigned_truck_id: str) -> Optional[CollectionRoute]:
         route_id=route_id,
         assigned_truck_id=assigned_truck_id,
         bin_ids_to_collect=bin_ids_to_collect,
+        optimized_bin_order=optimized_order or bin_ids_to_collect,
+        estimated_travel_km=estimated_distance if estimated_distance else None,
         status='PENDING', # Default status for a new route
         generated_at=datetime.datetime.now(datetime.timezone.utc).isoformat()
         # started_at and completed_at default to None

@@ -13,7 +13,7 @@ The system consists of:
 *   **Sensor Simulator**: To mimic IoT sensors reporting bin fill levels.
 *   **Core Logic**:
     *   `bin_manager`: Manages bin data and status updates.
-    *   `route_manager`: Generates collection routes based on full bins.
+    *   `route_manager`: Generates optimized collection routes based on full bins, including distance estimates.
 *   **Flask API**: Exposes endpoints to interact with the system.
 *   **Simple Web Dashboard**: A basic web interface to view system status and trigger actions.
 *   **Unit Tests**: For core logic modules.
@@ -57,7 +57,7 @@ All API endpoints are prefixed with the base URL (e.g., `http://127.0.0.1:5000`)
 *   `GET /routes`: List all collection routes.
     *   Query param: `status` (e.g., `/routes?status=PENDING`) to filter.
 *   `POST /routes/generate`: Generate a new collection route for full bins.
-    *   Payload: `{"assigned_truck_id": "str"}`
+    *   Payload: `{"assigned_truck_id": "str"}` (optionally include `start_location` with `lat`/`lon` to influence ordering)
 *   `GET /routes/<route_id>`: Get details of a specific route.
 *   `PUT /routes/<route_id>/status`: Update a route's status.
     *   Payload: `{"status": "str"}` (e.g., "IN_PROGRESS", "COMPLETED")
@@ -76,3 +76,25 @@ python -m unittest waste_management.tests.test_bin_manager
 python -m unittest waste_management.tests.test_route_manager
 ```
 *(Note: Test execution may face timeouts in some sandboxed environments.)*
+
+## Feature: Intelligent Traffic Signal Management for Emergency Vehicles
+
+The traffic management package (`traffic_management`) now includes an emergency preemption planner. The `SignalController` builds structured preemption plans using the `preemption` utilities, prioritizing signal aspects based on the approaching emergency vehicle's route and logging the plan for auditing.
+
+Unit tests for this logic live in `traffic_management/tests`.
+
+## Feature: Citizen Reporting & Issue Tracking Platform
+
+The `citizen_reporting` package provides an in-memory platform for residents to report issues and track their status.
+
+Key components:
+
+* `models.py`: Dataclasses representing a report.
+* `manager.py`: Create, update, and query reports.
+* `api.py`: Flask blueprint offering REST endpoints under the `/citizen` prefix.
+
+### Running Citizen Reporting Tests
+
+```bash
+python -m unittest discover -s citizen_reporting/tests -v
+```

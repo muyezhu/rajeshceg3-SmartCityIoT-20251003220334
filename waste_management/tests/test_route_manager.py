@@ -44,7 +44,7 @@ class TestRouteManager(unittest.TestCase):
         manager_update_bin(bin_id="bin1", new_fill_level=90.0) # FULL
         manager_update_bin(bin_id="bin2", new_fill_level=85.0) # FULL
 
-        route = generate_route(assigned_truck_id="truck1")
+        route = generate_route(assigned_truck_id="truck1", start_location={'lat': 5, 'lon': 5})
         self.assertIsNotNone(route, "Route should be generated.")
         self.assertIsInstance(route, CollectionRoute)
         self.assertEqual(route.status, 'PENDING')
@@ -55,6 +55,24 @@ class TestRouteManager(unittest.TestCase):
         self.assertEqual(len(route.bin_ids_to_collect), 2)
         self.assertIn(route.route_id, _routes)
         self.assertEqual(_routes[route.route_id], route)
+        self.assertCountEqual(route.optimized_bin_order, ["bin1", "bin2"])
+        self.assertGreater(route.estimated_travel_km, 0.0)
+
+    def test_route_order_respects_start_location(self):
+        """Start location closer to bin2 should prioritize it first."""
+        manager_add_bin(bin_id="bin1", location={'lat': 10, 'lon': 10}, capacity_gallons=100)
+        manager_add_bin(bin_id="bin2", location={'lat': 11, 'lon': 10}, capacity_gallons=100)
+
+        manager_update_bin(bin_id="bin1", new_fill_level=95.0)
+        manager_update_bin(bin_id="bin2", new_fill_level=95.0)
+
+        route = generate_route(
+            assigned_truck_id="truck1",
+            start_location={'lat': 11, 'lon': 9.9},
+        )
+
+        self.assertIsNotNone(route)
+        self.assertEqual(route.optimized_bin_order[0], "bin2")
 
     def test_get_route_exists(self):
         """Test retrieving an existing route."""

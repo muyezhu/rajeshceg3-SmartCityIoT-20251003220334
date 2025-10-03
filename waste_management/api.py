@@ -132,8 +132,15 @@ def create_new_route_api():
     except TypeError: # If data is not a dict
         return jsonify({"error": "Payload must be a JSON object"}), 400
 
+    start_location = data.get('start_location')
+    if start_location and not isinstance(start_location, dict):
+        return jsonify({"error": "'start_location' must be an object with 'lat' and 'lon'"}), 400
+
     try:
-        new_route = route_manager.generate_route(assigned_truck_id=assigned_truck_id)
+        new_route = route_manager.generate_route(
+            assigned_truck_id=assigned_truck_id,
+            start_location=start_location,
+        )
         if new_route:
             return jsonify(asdict(new_route)), 201
         else:

@@ -64,22 +64,17 @@ class TestSignalController(unittest.TestCase):
         """Test that the correct signal is prioritized for an EV and others are not."""
         vehicle_id = "ambulance_123"
         vehicle_location = (5, 15)  # Approaching signal1
-        vehicle_route = ["signal_001", "signal_003"]  # signal_001 is the next relevant signal
+        vehicle_route = [{"signal_id": "signal_001", "approach": "north_south", "clearance_seconds": 45}]
 
-        self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
+        plan = self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
 
-        # Expected state for signal1 based on current SignalController logic:
-        # It tries to set the first listed aspect ("north_south") to green and the second ("east_west") to red.
-        # If signal1 has "north_south" and "east_west" aspects defined in its current_state:
-        expected_state_signal1 = {"north_south": "green", "east_west": "red", "pedestrian_button": "off"} # Assuming ped button remains off
-        # If the logic is more generic (first aspect green, rest red):
-        # aspects_s1 = list(self.signal1_original_full_state.keys())
-        # expected_state_signal1 = {aspects_s1[0]: "green"}
-        # for aspect in aspects_s1[1:]:
-        #    expected_state_signal1[aspect] = "red"
+        expected_state_signal1 = {"north_south": "green", "east_west": "red", "pedestrian_button": "red"}
 
         self.assertEqual(self.controller.signals["signal_001"].current_state, expected_state_signal1)
         self.assertTrue(self.controller.active_emergency_mode)
+        self.assertIsNotNone(plan)
+        self.assertEqual(plan.signal_id, "signal_001")
+        self.assertIn(plan, self.controller.preemption_log)
 
         # Ensure signal2 (the unrelated signal) has not changed
         self.assertEqual(self.controller.signals["signal_002"].current_state, self.signal2_original_full_state)
@@ -88,14 +83,15 @@ class TestSignalController(unittest.TestCase):
         """Test EV approach when the target signal in route is not registered."""
         vehicle_id = "fire_truck_007"
         vehicle_location = (1, 1)
-        vehicle_route = ["signal_999", "signal_001"]  # signal_999 is not registered
+        vehicle_route = [{"signal_id": "signal_999", "approach": "east_west"}, {"signal_id": "signal_001"}]
 
-        self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
+        plan = self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
 
         # No signals should change state
         self.assertEqual(self.controller.signals["signal_001"].current_state, self.signal1_original_full_state)
         self.assertEqual(self.controller.signals["signal_002"].current_state, self.signal2_original_full_state)
         self.assertTrue(self.controller.active_emergency_mode) # Mode might still activate
+        self.assertIsNone(plan)
 
     def test_handle_emergency_vehicle_approach_empty_route(self):
         """Test EV approach with an empty route."""
@@ -103,23 +99,24 @@ class TestSignalController(unittest.TestCase):
         vehicle_location = (2, 2)
         vehicle_route = []  # Empty route
 
-        self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
+        plan = self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
 
         # No signals should change state
         self.assertEqual(self.controller.signals["signal_001"].current_state, self.signal1_original_full_state)
         self.assertEqual(self.controller.signals["signal_002"].current_state, self.signal2_original_full_state)
         self.assertTrue(self.controller.active_emergency_mode) # Mode might still activate
+        self.assertIsNone(plan)
 
     def test_end_emergency_preemption_resets_signal(self):
         """Test that ending emergency preemption resets the specified signal."""
         vehicle_id = "ambulance_123"
         vehicle_location = (5, 15)
-        vehicle_route = ["signal_001", "signal_003"]
+        vehicle_route = [{"signal_id": "signal_001"}]
 
         # Trigger preemption first
         self.controller.handle_emergency_vehicle_approach(vehicle_id, vehicle_location, vehicle_route)
         # Verify it changed
-        expected_preempted_state_signal1 = {"north_south": "green", "east_west": "red", "pedestrian_button": "off"}
+        expected_preempted_state_signal1 = {"north_south": "green", "east_west": "red", "pedestrian_button": "red"}
         self.assertEqual(self.controller.signals["signal_001"].current_state, expected_preempted_state_signal1)
         self.assertTrue(self.controller.active_emergency_mode)
 
